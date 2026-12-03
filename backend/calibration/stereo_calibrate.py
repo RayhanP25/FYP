@@ -165,17 +165,26 @@ def grab_pair(capL, capR):
     return (fL, fR) if (okL and okR) else (None, None)
 
 
+# The quick-detection scales below (0.25, 0.33, 0.5) were tuned for 2560-wide cameras. They are applied relative to
+# this width, so a 1280x720 camera is shrunk half as much and the board keeps the same size in pixels as before
+# (otherwise its squares get too small to find and the corner lines flicker or vanish).
+DETECT_REF_W = 2560
+
+
 def find_corners(gray, fast_scale=None):
     """fast_scale: detect on a downscaled copy (live preview, no sub-pixel refinement)."""
     if fast_scale:
-        small = cv2.resize(gray, None, fx=fast_scale, fy=fast_scale, interpolation=cv2.INTER_AREA)
+        fast_scale = min(1.0, fast_scale * DETECT_REF_W / gray.shape[1])
+        small = gray if fast_scale >= 0.999 else cv2.resize(gray, None, fx=fast_scale, fy=fast_scale,
+                                                             interpolation=cv2.INTER_AREA)
         ok, c = cv2.findChessboardCorners(small, CHECKERBOARD, cv2.CALIB_CB_ADAPTIVE_THRESH +
                                           cv2.CALIB_CB_NORMALIZE_IMAGE + cv2.CALIB_CB_FAST_CHECK)
         return ok, (c / fast_scale if ok else None)
     ok, c = cv2.findChessboardCorners(gray, CHECKERBOARD, cv2.CALIB_CB_ADAPTIVE_THRESH +
                                       cv2.CALIB_CB_NORMALIZE_IMAGE)
     if ok:
-        c = cv2.cornerSubPix(gray, c, (11, 11), (-1, -1), CRIT_SUBPIX)
+        win = max(5, round(11 * gray.shape[1] / DETECT_REF_W))     # 11 px at 2560 wide, 6 px at 1280
+        c = cv2.cornerSubPix(gray, c, (win, win), (-1, -1), CRIT_SUBPIX)
     return ok, c
 
 
